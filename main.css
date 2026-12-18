@@ -655,6 +655,13 @@ h2 {
   font-size: 1.15rem;
   line-height: 1.5;
 }
+.pbody h3 hr {
+  border: 0;
+  height: 1px;
+  margin: 0.6em 0;
+  background: var(--teal);
+  opacity: 0.3;
+}
 .pbody p {
   margin: 0;
   color: var(--muted);
