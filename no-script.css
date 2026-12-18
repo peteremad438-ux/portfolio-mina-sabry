@@ -1,0 +1,9 @@
+.curtain {
+  display: none;
+}
+.in,
+.photo img {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
