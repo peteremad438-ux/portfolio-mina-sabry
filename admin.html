@@ -106,7 +106,7 @@ async function ready(css) {
     const s = img.getAttribute('src');
     if (/^(https?|data):/.test(s)) continue;
     const p = decodeURI(s).replace(/^\.?\//, '');
-    for (const path of ['public/' + p, p]) {
+    for (const path of [p]) {
       try {
         const blob = await (await gh(path, {}, true)).blob();
         const type = p.endsWith('.svg') ? 'image/svg+xml' : blob.type;
