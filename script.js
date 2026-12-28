@@ -326,7 +326,7 @@
   /* rotating role */
   var role = document.getElementById("role");
   if (role && !calm) {
-    var roles = ["Civil Engineer", "Ain Shams Student"];
+    var roles = [role.textContent.trim(), "Ain Shams Student"];
     var ri = 0;
     setInterval(function () {
       if (document.hidden) return;
