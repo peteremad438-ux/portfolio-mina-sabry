@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>تعديل البورتفوليو</title>
+<style>
+:root{color-scheme:light dark;--ink:#0c2629;--y:#f2b705}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;font:14px system-ui,Tahoma,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--ink);color:#fff}
+button{font:inherit;padding:8px 12px;border:0;border-radius:8px;background:#ffffff1f;color:#fff;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+#save{background:var(--y);color:var(--ink);font-weight:700;margin-inline-start:auto}
+#msg{padding:6px 10px;background:var(--y);color:var(--ink)}
+iframe{flex:1;border:0;width:100%}
+form{margin:auto;display:grid;gap:10px;width:min(92%,380px)}
+input{font:inherit;padding:10px;direction:ltr;width:100%}
+form button{background:var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header id="tools" hidden>
+  <button data-a="img">تغيير الصورة</button>
+  <button data-a="link">تغيير اللينك</button>
+  <button data-a="dup">إضافة نسخة</button>
+  <button data-a="up">قدّم</button>
+  <button data-a="down">أخّر</button>
+  <button data-a="del">حذف</button>
+  <button data-a="undo">تراجع</button>
+  <button data-a="seo">عنوان ووصف الصفحة</button>
+  <button id="save">حفظ ونشر</button>
+</header>
+<div id="msg" role="status">ادخل بيانات الريبو عشان تبدأ</div>
+<form id="login">
+  <label>اسم المستخدم / الريبو<input name="repo" placeholder="user/portfolio" required></label>
+  <label>Branch<input name="branch" value="main" required></label>
+  <label>GitHub token<input name="token" type="password" required></label>
+  <button>افتح البورتفوليو</button>
+</form>
+<iframe id="view" title="معاينة" hidden></iframe>
+<input id="file" type="file" accept="image/*" hidden>
+<script>
+const $ = s => document.querySelector(s);
+const login = $('#login'), view = $('#view'), file = $('#file');
+const BLOCK = '.cert,.path li,.card,.tool,.fact,.clink,.chips span,nav a,.quick li,.steps li,.about-grid p,.case,section';
+let cfg, sha, doc, sel, dirty = false;
+const history = [], uploads = new Map();
+const say = t => $('#msg').textContent = t;
+
+try { const c = JSON.parse(localStorage.getItem('cfg')); for (const k in c) login[k].value = c[k]; } catch {}
+
+async function gh(path, opt = {}, raw = false) {
+  const url = `https://api.github.com/repos/${cfg.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+  const r = await fetch(url + (opt.method ? '' : '?ref=' + encodeURIComponent(cfg.branch)), {
+    ...opt, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + cfg.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' }
+  });
+  if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.json()).message}`);
+  return raw ? r : r.json();
+}
+const b64 = blob => new Promise(res => { const f = new FileReader(); f.onload = () => res(f.result.split(',')[1]); f.readAsDataURL(blob); });
+const put = async (path, blob, oldSha) => gh(path, { method: 'PUT', body: JSON.stringify({ message: 'update ' + path + ' from admin', branch: cfg.branch, sha: oldSha, content: await b64(blob) }) });
+
+login.onsubmit = async e => {
+  e.preventDefault();
+  cfg = Object.fromEntries(new FormData(login));
+  say('بيحمّل...');
+  try {
+    sha = (await gh('index.html')).sha;
+    const src = new DOMParser().parseFromString(await (await gh('index.html', {}, true)).text(), 'text/html');
+    // عطّل السكريبتات عشان الـ HTML الأصلي ما يتغيرش
+    src.querySelectorAll('script').forEach(s => { s.dataset.type = s.getAttribute('type') || ''; s.type = 'text/plain'; });
+    src.querySelectorAll('*').forEach(el => [...el.attributes].filter(a => a.name.startsWith('on')).forEach(a => {
+      el.setAttribute('data-off-' + a.name, a.value); el.removeAttribute(a.name);
+    }));
+    const css = await (await gh('main.css', {}, true)).text();
+    view.onload = () => ready(css);
+    view.srcdoc = '<!doctype html>' + src.documentElement.outerHTML;
+    localStorage.setItem('cfg', JSON.stringify(cfg));
+    login.hidden = true; view.hidden = $('#tools').hidden = false;
+  } catch (err) { say(err.message); }
+};
+
+async function ready(css) {
+  doc = view.contentDocument;
+  const style = doc.createElement('style');
+  style.id = 'adm';
+  style.textContent = css + `.curtain{display:none!important}.in,.photo img,.cert.empty .shot img{animation:none!important;opacity:1!important;transform:none!important}[data-sel]{outline:3px dashed #e5484d!important;outline-offset:2px}`;
+  doc.head.append(style);
+  doc.body.contentEditable = 'true';
+  doc.addEventListener('click', e => {
+    e.preventDefault();
+    doc.querySelector('[data-sel]')?.removeAttribute('data-sel');
+    sel = e.target.closest('img') || e.target.closest('.shot')?.querySelector('img') || e.target;
+    sel.setAttribute('data-sel', '');
+    say('اكتب على أي نص عشان تعدله، أو استخدم الأزرار فوق على العنصر المحدد');
+  }, true);
+  doc.addEventListener('input', () => dirty = true);
+  doc.addEventListener('paste', e => { e.preventDefault(); doc.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+  doc.addEventListener('beforeinput', e => { if (e.inputType === 'insertParagraph') { e.preventDefault(); doc.execCommand('insertLineBreak'); } });
+  say('دوس على أي حاجة في الصفحة وعدلها');
+  for (const img of doc.querySelectorAll('img[src]')) {
+    const s = img.getAttribute('src');
+    if (/^(https?|data):/.test(s)) continue;
+    const p = decodeURI(s).replace(/^\.?\//, '');
+    for (const path of ['public/' + p, p]) {
+      try {
+        const blob = await (await gh(path, {}, true)).blob();
+        const type = p.endsWith('.svg') ? 'image/svg+xml' : blob.type;
+        img.dataset.orig = s; img.src = URL.createObjectURL(new Blob([blob], { type }));
+        break;
+      } catch {}
+    }
+  }
+}
+
+const snapshot = () => { history.push(doc.body.innerHTML); dirty = true; };
+
+$('#tools').onclick = e => {
+  const a = e.target.dataset.a;
+  if (!a) return;
+  if (a === 'undo') { if (history.length) doc.body.innerHTML = history.pop(); sel = null; return; }
+  if (a === 'seo') {
+    const meta = doc.querySelector('meta[name="description"]');
+    const t = prompt('عنوان الصفحة', doc.title); if (t) doc.title = t;
+    const d = prompt('الوصف', meta?.content); if (d && meta) meta.content = d;
+    dirty = true; return;
+  }
+  if (!sel?.isConnected) return say('حدد عنصر الأول');
+  if (a === 'img') return sel.tagName === 'IMG' ? file.click() : say('دوس على صورة الأول');
+  if (a === 'link') {
+    const l = sel.closest('a');
+    if (!l) return say('العنصر ده مش لينك');
+    const v = prompt('اللينك الجديد (واتساب: https://wa.me/20... ، تليفون: tel:+20...)', l.getAttribute('href'));
+    if (v) { snapshot(); l.setAttribute('href', v); }
+    return;
+  }
+  const b = sel.closest(BLOCK);
+  if (!b) return say('حدد كارت أو شهادة أو سطر');
+  if (a === 'del') { if (confirm('متأكد من الحذف؟')) { snapshot(); b.remove(); } return; }
+  snapshot();
+  if (a === 'dup') {
+    const c = b.cloneNode(true);
+    c.querySelectorAll('[data-sel]').forEach(x => x.removeAttribute('data-sel'));
+    c.removeAttribute('data-sel'); c.removeAttribute('id'); b.after(c);
+    say('اتضافت نسخة، عدّل النص والصورة بتوعها');
+  }
+  if (a === 'up') b.previousElementSibling?.before(b);
+  if (a === 'down') b.nextElementSibling?.after(b);
+};
+
+file.onchange = async () => {
+  const f = file.files[0]; file.value = '';
+  if (!f) return;
+  const bmp = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas');
+  cv.width = bmp.width * k; cv.height = bmp.height * k;
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/webp', .86));
+  const name = `img-${Date.now()}.${blob.type.split('/')[1]}`;
+  uploads.set(name, blob);
+  snapshot();
+  sel.src = URL.createObjectURL(blob);
+  sel.dataset.orig = '/' + name;
+  sel.alt = prompt('وصف الصورة', sel.alt) ?? sel.alt;
+};
+
+function output() {
+  const root = doc.documentElement.cloneNode(true);
+  root.querySelector('#adm')?.remove();
+  root.querySelector('body').removeAttribute('contenteditable');
+  root.querySelectorAll('[data-sel]').forEach(x => x.removeAttribute('data-sel'));
+  root.querySelectorAll('img[data-orig]').forEach(i => { i.setAttribute('src', i.dataset.orig); delete i.dataset.orig; });
+  root.querySelectorAll('script[data-type]').forEach(s => { s.dataset.type ? s.type = s.dataset.type : s.removeAttribute('type'); delete s.dataset.type; });
+  root.querySelectorAll('*').forEach(el => [...el.attributes].filter(a => a.name.startsWith('data-off-')).forEach(a => {
+    el.setAttribute(a.name.slice(9), a.value); el.removeAttribute(a.name);
+  }));
+  return '<!doctype html>\n' + root.outerHTML;
+}
+
+async function save() {
+  $('#save').disabled = true; say('بيحفظ...');
+  try {
+    const html = output();
+    for (const [name, blob] of uploads) {
+      if (html.includes('/' + name)) await put(name, blob);
+      uploads.delete(name);
+    }
+    sha = (await put('index.html', new Blob([html]), sha)).content.sha;
+    dirty = false;
+    say('اتحفظ. الموقع هيتحدث خلال دقيقة تقريبًا');
+  } catch (err) { say('الحفظ فشل. ' + err.message); }
+  $('#save').disabled = false;
+}
+$('#save').onclick = save;
+onbeforeunload = e => { if (dirty) e.preventDefault(); };
+</script>
+</body>
+</html>
